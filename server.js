@@ -52,6 +52,19 @@ const DESSERTS = [
   { id: 'doce-de-leite', name: 'Picolé Doce de leite', emoji: '🍮' },
 ];
 
+// Docinhos: servidos no prato ou na caneca. "unique" = item único (só existe 1;
+// depois que alguém pede, fica esgotado até a cozinha liberar de novo).
+const DOCINHOS = [
+  { id: 'bola-de-neve', name: 'Bola de neve', emoji: '❄️' },
+  { id: 'casadinho', name: 'Casadinho', emoji: '🍪' },
+  { id: 'ovo-dino-mordido', name: 'Ovo de dinossauro mordido', emoji: '🦖', unique: true },
+  { id: 'ovo-dino', name: 'Ovo de dinossauro', emoji: '🥚' },
+  { id: 'sakura', name: 'Sakura', emoji: '🌸' },
+  { id: 'teia-miranha', name: 'Teia do Miranha', emoji: '🕸️' },
+  { id: 'coracao-goiabinha', name: 'Coração de goiabinha', emoji: '💗' },
+  { id: 'brigadeiro', name: 'Brigadeiro', emoji: '🍫' },
+];
+
 // ---------- Estado em memória ----------
 // rooms[code] = { code, orders: [], soldOut: Set, counter, clients: Set(res), lastActivity }
 const rooms = new Map();
@@ -171,7 +184,27 @@ function buildOrder(room, body) {
     desserts.push({ id: d.id, name: d.name });
   }
 
-  if (!burgers.length && !desserts.length) return { error: 'Seu pedido está vazio.' };
+  const docinhos = [];
+  const rawDocinhos = Array.isArray(body.docinhos) ? body.docinhos.slice(0, 10) : [];
+  const uniqueTaken = [];
+  for (const raw of rawDocinhos) {
+    const d = DOCINHOS.find((x) => x.id === (raw && raw.id));
+    if (!d) continue;
+    if (room.soldOut.has('c:' + d.id)) return { error: `${d.name} está esgotado.` };
+    if (d.unique) {
+      if (uniqueTaken.includes(d.id)) return { error: `${d.name} é item único: só dá pra pedir 1.` };
+      uniqueTaken.push(d.id);
+    }
+    const serve = raw.serve === 'caneca' ? 'caneca' : 'prato';
+    const mug = serve === 'caneca' ? cleanText(raw.mug, 40) : '';
+    if (serve === 'caneca' && !mug) return { error: `Escreva qual caneca você quer para: ${d.name}.` };
+    docinhos.push({ id: d.id, name: d.name, serve, mug });
+  }
+
+  if (!burgers.length && !desserts.length && !docinhos.length) return { error: 'Seu pedido está vazio.' };
+
+  // item único: some do cardápio assim que o pedido é aceito
+  uniqueTaken.forEach((id) => room.soldOut.add('c:' + id));
 
   room.counter += 1;
   return {
@@ -181,6 +214,7 @@ function buildOrder(room, body) {
       name,
       burgers,
       desserts,
+      docinhos,
       status: 'preparing', // preparing -> ready -> delivered
       createdAt: Date.now(),
     },
@@ -198,7 +232,7 @@ const server = http.createServer(async (req, res) => {
 
     // Cardápio
     if (pathname === '/api/menu' && req.method === 'GET') {
-      return sendJSON(res, 200, { ingredients: INGREDIENTS, combos: COMBOS, desserts: DESSERTS });
+      return sendJSON(res, 200, { ingredients: INGREDIENTS, combos: COMBOS, desserts: DESSERTS, docinhos: DOCINHOS });
     }
 
     // Criar sala
@@ -270,7 +304,9 @@ const server = http.createServer(async (req, res) => {
       if (!room) return sendJSON(res, 404, { error: 'Sala não encontrada.' });
       const body = await readBody(req);
       const key = String(body.item || '');
-      const valid = INGREDIENTS.some((i) => i.id === key) || DESSERTS.some((d) => 'd:' + d.id === key);
+      const valid = INGREDIENTS.some((i) => i.id === key)
+        || DESSERTS.some((d) => 'd:' + d.id === key)
+        || DOCINHOS.some((d) => 'c:' + d.id === key);
       if (!valid) return sendJSON(res, 400, { error: 'Item inválido.' });
       if (body.soldOut) room.soldOut.add(key); else room.soldOut.delete(key);
       broadcast(room);

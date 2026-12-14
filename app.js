@@ -298,6 +298,12 @@
             h('div', { class: 'k-title' }, '🍔 ' + b.label, h('span', { class: 'tag' }, b.doneness)),
             h('div', { class: 'chips' }, b.itemNames.map((n) => h('span', { class: 'chip' }, n))))),
         o.desserts.length ? h('div', { class: 'k-desserts' }, '🍦 ' + o.desserts.map((d) => d.name).join(', ')) : null,
+        (o.docinhos || []).length ? h('div', { class: 'k-docinhos' }, o.docinhos.map((d) => {
+          const meta = menu.docinhos.find((x) => x.id === d.id) || {};
+          return h('div', { class: 'k-docinho' },
+            h('span', { class: 'k-dname' }, `${meta.emoji || '🍬'} ${d.name}`, meta.unique ? h('span', { class: 'tag' }, 'ÚNICO') : null),
+            h('span', { class: 'k-serve ' + d.serve }, d.serve === 'caneca' ? `☕ Caneca: ${d.mug}` : '🍽️ No prato'));
+        })) : null,
         h('div', { class: 'k-actions' },
           o.status === 'preparing'
             ? h('button', { class: 'btn ok', onclick: () => setStatus(o.id, 'ready') }, '✔ Marcar pronto')
@@ -324,8 +330,10 @@
       stock.replaceChildren(
         h('h3', {}, 'Ingredientes'),
         ...menu.ingredients.map((i) => stockRow(i.id, `${i.emoji} ${i.name}`)),
-        h('h3', {}, 'Sobremesas'),
-        ...menu.desserts.map((d) => stockRow('d:' + d.id, `${d.emoji} ${d.name}`)));
+        h('h3', {}, 'Picolés'),
+        ...menu.desserts.map((d) => stockRow('d:' + d.id, `${d.emoji} ${d.name}`)),
+        h('h3', {}, 'Docinhos'),
+        ...menu.docinhos.map((d) => stockRow('c:' + d.id, `${d.emoji} ${d.name}${d.unique ? ' (único)' : ''}`)));
     }
 
     draw();
@@ -346,7 +354,9 @@
   function mountClient(code, initial) {
     let state = initial;
     let tab = 'combos';
-    const cart = { burgers: [], desserts: [] };
+    const cart = { burgers: [], desserts: [], docinhos: [] };
+    const docState = {}; // escolha atual de cada docinho: { serve: 'prato' | 'caneca', mug: '' }
+    let lastStock = JSON.stringify(initial.soldOut);
     const custom = { items: new Set(['pao', 'hamburguer']), doneness: 'Ao ponto' };
     const ordersKey = 'bq-orders-' + code;
     const myIds = () => { try { return JSON.parse(sessionStorage.getItem(ordersKey) || '[]'); } catch (_) { return []; } };
@@ -376,7 +386,9 @@
 
     // --- Meus pedidos ---
     function renderMine() {
-      const mine = myIds().map((id) => state.orders.find((o) => o.id === id)).filter(Boolean).slice(-3).reverse();
+      // pedido entregue some da tela do cliente
+      const mine = myIds().map((id) => state.orders.find((o) => o.id === id))
+        .filter((o) => o && o.status !== 'delivered').slice(-3).reverse();
       mineBox.replaceChildren(...mine.map((o) => {
         const label = { preparing: 'Preparando…', ready: 'Pronto! Retire no balcão 🎉', delivered: 'Entregue' }[o.status];
         const badge = { preparing: 'Em preparo', ready: 'Pronto', delivered: 'Entregue' }[o.status];
@@ -455,7 +467,7 @@
     }
 
     function renderSweets() {
-      menuBox.replaceChildren(h('div', { class: 'grid' }, menu.desserts.map((d) => {
+      const picoles = menu.desserts.map((d) => {
         const out = isOut('d:' + d.id);
         return h('article', { class: 'item-card' + (out ? ' out' : '') },
           h('span', { class: 'emoji' }, d.emoji),
@@ -466,7 +478,42 @@
               class: 'btn primary small', disabled: out,
               onclick: () => { cart.desserts.push(d.id); renderCart(); toast(`${d.name} adicionado`); },
             }, 'Adicionar')));
-      })));
+      });
+
+      const docinhos = menu.docinhos.map((d) => {
+        const out = isOut('c:' + d.id);
+        const st = docState[d.id] || (docState[d.id] = { serve: 'prato', mug: '' });
+        const inCart = !!d.unique && cart.docinhos.some((x) => x.id === d.id);
+        const mugInput = st.serve === 'caneca' ? h('input', {
+          class: 'text-input mug-input', maxlength: '40', placeholder: '✏️ Qual caneca você quer?', value: st.mug,
+          oninput: (e) => { st.mug = e.target.value; },
+        }) : null;
+        const add = () => {
+          if (st.serve === 'caneca' && !st.mug.trim()) { toast('Escreva qual caneca você quer.', true); if (mugInput) mugInput.focus(); return; }
+          cart.docinhos.push({ id: d.id, serve: st.serve, mug: st.serve === 'caneca' ? st.mug.trim() : '' });
+          renderCart();
+          renderSweets();
+          toast(`${d.name} adicionado`);
+        };
+        return h('article', { class: 'item-card' + (out ? ' out' : '') + (d.unique ? ' unique' : '') },
+          h('span', { class: 'emoji' }, d.emoji),
+          h('h3', {}, d.name),
+          d.unique ? h('span', { class: 'tag' }, '⭐ ITEM ÚNICO: só tem 1!') : null,
+          h('div', { class: 'seg' },
+            h('button', { class: st.serve === 'prato' ? 'on' : '', onclick: () => { st.serve = 'prato'; renderSweets(); } }, '🍽️ Prato'),
+            h('button', { class: st.serve === 'caneca' ? 'on' : '', onclick: () => { st.serve = 'caneca'; renderSweets(); } }, '☕ Caneca')),
+          mugInput,
+          h('div', { class: 'row' },
+            out ? h('span', { class: 'tag' }, d.unique ? 'Já levaram!' : 'Esgotado') : h('span', {}),
+            h('button', { class: 'btn primary small', disabled: out || inCart, onclick: add }, inCart ? 'No pedido' : 'Adicionar')));
+      });
+
+      menuBox.replaceChildren(
+        h('h3', { class: 'section-title' }, '🍦 Picolés'),
+        h('div', { class: 'grid' }, picoles),
+        h('h3', { class: 'section-title' }, '🍬 Docinhos'),
+        h('p', { class: 'muted' }, 'Escolha se vai no prato ou na caneca (e escreva qual caneca você quer).'),
+        h('div', { class: 'grid' }, docinhos));
     }
 
     // --- Carrinho ---
@@ -474,6 +521,7 @@
       let bad = false;
       cart.burgers.forEach((b) => { b.missing = b.items.find((id) => isOut(id)) || null; if (b.missing) bad = true; });
       if (cart.desserts.some((id) => isOut('d:' + id))) bad = true;
+      cart.docinhos.forEach((x) => { x.out = isOut('c:' + x.id); if (x.out) bad = true; });
       return bad;
     }
 
@@ -487,11 +535,14 @@
             name,
             burgers: cart.burgers.map((b) => ({ label: b.label, items: b.items, doneness: b.doneness })),
             desserts: cart.desserts,
+            docinhos: cart.docinhos.map((x) => ({ id: x.id, serve: x.serve, mug: x.mug })),
           },
         });
         saveIds([...myIds(), order.id]);
         cart.burgers = [];
         cart.desserts = [];
+        cart.docinhos = [];
+        if (tab === 'sweets') renderSweets();
         custom.items = new Set(['pao', 'hamburguer']);
         renderCart();
         renderMine();
@@ -502,7 +553,7 @@
 
     function renderCart() {
       const bad = cartProblems();
-      const total = cart.burgers.length + cart.desserts.length;
+      const total = cart.burgers.length + cart.desserts.length + cart.docinhos.length;
       const canSend = total > 0 && !bad && nameInput.value.trim().length > 0;
 
       const rows = [
@@ -518,6 +569,14 @@
           return h('div', { class: 'cart-item' },
             h('div', { class: 'top' }, h('span', {}, `${d.emoji} ${d.name}`), h('button', { class: 'x', title: 'Remover', onclick: () => { cart.desserts.splice(idx, 1); renderCart(); } }, '✕')),
             out ? h('span', { class: 'warn' }, '⚠ Esgotado — remova este item') : null);
+        }),
+        ...cart.docinhos.map((x, idx) => {
+          const d = menu.docinhos.find((m) => m.id === x.id);
+          return h('div', { class: 'cart-item' },
+            h('div', { class: 'top' }, h('span', {}, `${d.emoji} ${d.name}`),
+              h('button', { class: 'x', title: 'Remover', onclick: () => { cart.docinhos.splice(idx, 1); renderCart(); if (tab === 'sweets') renderSweets(); } }, '✕')),
+            h('div', { class: 'muted' }, x.serve === 'caneca' ? `☕ Na caneca: ${x.mug}` : '🍽️ No prato'),
+            x.out ? h('span', { class: 'warn' }, '⚠ Esgotou — remova este item') : null);
         }),
       ];
 
@@ -542,7 +601,9 @@
     cleanup = connect(code, (s) => {
       state = s;
       renderMine();
-      renderMenu();
+      // só redesenha o cardápio se o estoque mudou (assim não perde o que a pessoa está digitando)
+      const stock = JSON.stringify(s.soldOut);
+      if (stock !== lastStock) { lastStock = stock; renderMenu(); }
       renderCart();
     });
   }

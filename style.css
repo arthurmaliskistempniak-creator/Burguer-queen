@@ -174,6 +174,16 @@ body.role-telao { background: var(--ink); color: var(--white); }
 .item-card .row { display: flex; align-items: center; justify-content: space-between; gap: 8px; }
 .item-card.out { opacity: .6; }
 .emoji { font-size: 2rem; }
+.section-title { font-size: 1.25rem; margin: 6px 0 10px; }
+.grid + .section-title { margin-top: 26px; }
+.section-title + .muted { margin: -4px 0 12px; }
+.item-card.unique { border-color: var(--red); }
+.mug-input { padding: 9px 12px; font-size: .9rem; }
+.k-docinhos { display: grid; gap: 6px; }
+.k-docinho { background: var(--white); border: 1px solid var(--line); border-radius: 12px; padding: 8px 10px; display: grid; gap: 4px; }
+.k-dname { font-weight: 800; display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
+.k-serve { font-weight: 700; font-size: .9rem; }
+.k-serve.caneca { color: var(--red); }
 .builder { background: var(--white); border: 2px solid var(--ink); border-radius: 18px; padding: 18px; display: grid; gap: 16px; }
 .tiles { display: grid; gap: 10px; grid-template-columns: repeat(auto-fill, minmax(130px, 1fr)); }
 .tile {
@@ -185,7 +195,7 @@ body.role-telao { background: var(--ink); color: var(--white); }
 .tile.on { background: var(--yellow); border-color: var(--ink); }
 .tile.out { background: #FDE8EB; border-color: var(--red); }
 .seg { display: flex; border: 2px solid var(--ink); border-radius: 12px; overflow: hidden; }
-.seg button { flex: 1; background: var(--white); border: 0; padding: 10px 8px; font-weight: 800; }
+.seg button { flex: 1; background: var(--white); border: 0; padding: 10px 6px; font-weight: 800; white-space: nowrap; font-size: .88rem; }
 .seg button + button { border-left: 2px solid var(--ink); }
 .seg button.on { background: var(--ink); color: var(--white); }
 
